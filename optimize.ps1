@@ -138,6 +138,64 @@ powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c
 Write-Host "  - High Performance plan activated" -ForegroundColor Green
 
 # ============================================
+# 7. UNINSTALL TODESK
+# ============================================
+Write-Host "[7] Uninstalling ToDesk..." -ForegroundColor Yellow
+
+# Find and uninstall ToDesk via WMI
+$todeskApp = Get-WmiObject -Class Win32_Product | Where-Object { $_.Name -like "*ToDesk*" }
+if ($todeskApp) {
+    Write-Host "  - Found: $($todeskApp.Name)" -ForegroundColor Cyan
+    $todeskApp.Uninstall() | Out-Null
+    Write-Host "  - ToDesk uninstalled" -ForegroundColor Green
+} else {
+    # Try alternative: direct uninstaller path
+    $todeskPaths = @(
+        "$env:ProgramFiles\ToDesk\uninst.exe",
+        "${env:ProgramFiles(x86)}\ToDesk\uninst.exe",
+        "$env:LOCALAPPDATA\ToDesk\uninst.exe"
+    )
+    $found = $false
+    foreach ($path in $todeskPaths) {
+        if (Test-Path $path) {
+            Write-Host "  - Found uninstaller: $path" -ForegroundColor Cyan
+            Start-Process -FilePath $path -ArgumentList "/S" -Wait -ErrorAction SilentlyContinue
+            Write-Host "  - ToDesk uninstalled" -ForegroundColor Green
+            $found = $true
+            break
+        }
+    }
+    if (-not $found) {
+        # Force remove via registry
+        $regPaths = @(
+            "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
+            "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
+        )
+        foreach ($regPath in $regPaths) {
+            $app = Get-ItemProperty $regPath -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "*ToDesk*" }
+            if ($app) {
+                Write-Host "  - Found via registry: $($app.DisplayName)" -ForegroundColor Cyan
+                if ($app.UninstallString) {
+                    $uninstCmd = $app.UninstallString -replace '"', ''
+                    Start-Process -FilePath $uninstCmd -ArgumentList "/S" -Wait -ErrorAction SilentlyContinue
+                    Write-Host "  - ToDesk uninstalled via registry entry" -ForegroundColor Green
+                    $found = $true
+                }
+            }
+        }
+    }
+    if (-not $found) {
+        Write-Host "  - ToDesk not found (already removed)" -ForegroundColor Gray
+    }
+}
+
+# Kill any remaining ToDesk processes
+Get-Process -Name "*ToDesk*" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+# Remove leftover folders
+Remove-Item -Path "$env:ProgramFiles\ToDesk" -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -Path "${env:ProgramFiles(x86)}\ToDesk" -Recurse -Force -ErrorAction SilentlyContinue
+
+# ============================================
 # SUMMARY
 # ============================================
 Write-Host ""
