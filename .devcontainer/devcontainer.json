@@ -1,0 +1,13 @@
+{
+    "name": "Windows VM",
+    "image": "mcr.microsoft.com/devcontainers/base:ubuntu-22.04",
+    "features": {
+        "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+    },
+    "postStartCommand": "cd /workspaces/github_vps && git pull origin main && nohup bash start.sh win11 > /tmp/startup.log 2>&1 &",
+    "customizations": {
+        "vscode": {
+            "extensions": []
+        }
+    }
+}
