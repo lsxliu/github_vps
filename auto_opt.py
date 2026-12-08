@@ -63,7 +63,7 @@ try:
     print("[1] Win+R...", flush=True)
     qemu_cmd(sock, "sendkey meta-r", wait=2.0)
     print("[2] Typing command...", flush=True)
-    cmd = "iwr -useb https://raw.githubusercontent.com/lsxliu/github_vps/main/optimize.ps1 | iex"
+    cmd = "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"iwr -useb https://raw.githubusercontent.com/lsxliu/github_vps/main/Startup-Cleanup.ps1 | iex\""
     type_text(sock, cmd)
     print("[3] Enter...", flush=True)
     qemu_cmd(sock, "sendkey ret", wait=3.0)
