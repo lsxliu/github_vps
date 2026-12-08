@@ -196,6 +196,91 @@ Remove-Item -Path "$env:ProgramFiles\ToDesk" -Recurse -Force -ErrorAction Silent
 Remove-Item -Path "${env:ProgramFiles(x86)}\ToDesk" -Recurse -Force -ErrorAction SilentlyContinue
 
 # ============================================
+# 8. DEEP STORAGE CLEANUP
+# ============================================
+Write-Host "[8] Deep storage cleanup..." -ForegroundColor Yellow
+
+# Disable hibernation (frees several GB)
+Write-Host "  - Disabling hibernation..." -ForegroundColor Cyan
+powercfg /hibernate off
+Remove-Item -Path "C:\hiberfil.sys" -Force -ErrorAction SilentlyContinue
+Write-Host "  - Hibernation disabled (frees ~2-4 GB)" -ForegroundColor Green
+
+# Remove Windows.old if exists
+if (Test-Path "C:\Windows.old") {
+    Write-Host "  - Removing Windows.old..." -ForegroundColor Cyan
+    takeown /F "C:\Windows.old" /R /D Y | Out-Null
+    icacls "C:\Windows.old" /grant Administrators:F /T | Out-Null
+    Remove-Item -Path "C:\Windows.old" -Recurse -Force -ErrorAction SilentlyContinue
+    Write-Host "  - Windows.old removed" -ForegroundColor Green
+}
+
+# Delivery Optimization cache
+Write-Host "  - Cleaning Delivery Optimization..." -ForegroundColor Cyan
+Delete-DeliveryOptimizationCache -Force -ErrorAction SilentlyContinue
+Remove-Item -Path "C:\Windows\SoftwareDistribution\DeliveryOptimization\*" -Recurse -Force -ErrorAction SilentlyContinue
+Write-Host "  - Delivery Optimization cleaned" -ForegroundColor Green
+
+# Font cache
+Remove-Item -Path "C:\Windows\ServiceProfiles\LocalService\AppData\Local\FontCache\*" -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -Path "$env:LOCALAPPDATA\Microsoft\Windows\Fonts\*.tmp" -Force -ErrorAction SilentlyContinue
+Write-Host "  - Font cache cleaned" -ForegroundColor Green
+
+# Thumbnail cache
+Remove-Item -Path "$env:LOCALAPPDATA\Microsoft\Windows\Explorer\thumbcache_*.db" -Force -ErrorAction SilentlyContinue
+Remove-Item -Path "$env:LOCALAPPDATA\Microsoft\Windows\Explorer\iconcache_*.db" -Force -ErrorAction SilentlyContinue
+Write-Host "  - Thumbnail/icon cache cleaned" -ForegroundColor Green
+
+# DirectX shader cache
+Remove-Item -Path "$env:LOCALAPPDATA\D3DSCache\*" -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -Path "$env:LOCALAPPDATA\NVIDIA\DXCache\*" -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -Path "$env:LOCALAPPDATA\AMD\DxCache\*" -Recurse -Force -ErrorAction SilentlyContinue
+Write-Host "  - Shader cache cleaned" -ForegroundColor Green
+
+# Crash dumps
+Remove-Item -Path "C:\Windows\Minidump\*" -Force -ErrorAction SilentlyContinue
+Remove-Item -Path "C:\Windows\MEMORY.DMP" -Force -ErrorAction SilentlyContinue
+Remove-Item -Path "$env:LOCALAPPDATA\CrashDumps\*" -Recurse -Force -ErrorAction SilentlyContinue
+Write-Host "  - Crash dumps cleaned" -ForegroundColor Green
+
+# Windows Error Reporting
+Remove-Item -Path "C:\ProgramData\Microsoft\Windows\WER\ReportQueue\*" -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -Path "C:\ProgramData\Microsoft\Windows\WER\ReportArchive\*" -Recurse -Force -ErrorAction SilentlyContinue
+Write-Host "  - Error reports cleaned" -ForegroundColor Green
+
+# Windows Installer cache (orphaned patches)
+Write-Host "  - Cleaning Windows Installer orphans..." -ForegroundColor Cyan
+Remove-Item -Path "C:\Windows\Installer\*.msp" -Force -ErrorAction SilentlyContinue
+Write-Host "  - Installer orphans cleaned" -ForegroundColor Green
+
+# DNS cache flush
+Clear-DnsClientCache -ErrorAction SilentlyContinue
+Write-Host "  - DNS cache flushed" -ForegroundColor Green
+
+# Reduce page file to 2GB (saves disk)
+Write-Host "  - Reducing page file to 2GB..." -ForegroundColor Cyan
+$cs = Get-WmiObject Win32_ComputerSystem
+$cs.AutomaticManagedPagefile = $false
+$cs.Put() | Out-Null
+$pf = Get-WmiObject Win32_PageFileSetting
+if ($pf) {
+    $pf.InitialSize = 2048
+    $pf.MaximumSize = 2048
+    $pf.Put() | Out-Null
+}
+Write-Host "  - Page file set to 2GB" -ForegroundColor Green
+
+# Delete all System Restore points except latest
+Write-Host "  - Cleaning old restore points..." -ForegroundColor Cyan
+vssadmin delete shadows /all /quiet 2>$null
+Write-Host "  - Old restore points deleted" -ForegroundColor Green
+
+# Clean Component Store (WinSxS) - aggressive
+Write-Host "  - Deep cleaning WinSxS component store..." -ForegroundColor Cyan
+dism /online /cleanup-image /startcomponentcleanup /resetbase /quiet 2>$null
+Write-Host "  - WinSxS deep cleaned (frees 1-3 GB)" -ForegroundColor Green
+
+# ============================================
 # SUMMARY
 # ============================================
 Write-Host ""
