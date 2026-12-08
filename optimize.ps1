@@ -138,65 +138,7 @@ powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c
 Write-Host "  - High Performance plan activated" -ForegroundColor Green
 
 # ============================================
-# 7. UNINSTALL TODESK
-# ============================================
-Write-Host "[7] Uninstalling ToDesk..." -ForegroundColor Yellow
-
-# Find and uninstall ToDesk via WMI
-$todeskApp = Get-WmiObject -Class Win32_Product | Where-Object { $_.Name -like "*ToDesk*" }
-if ($todeskApp) {
-    Write-Host "  - Found: $($todeskApp.Name)" -ForegroundColor Cyan
-    $todeskApp.Uninstall() | Out-Null
-    Write-Host "  - ToDesk uninstalled" -ForegroundColor Green
-} else {
-    # Try alternative: direct uninstaller path
-    $todeskPaths = @(
-        "$env:ProgramFiles\ToDesk\uninst.exe",
-        "${env:ProgramFiles(x86)}\ToDesk\uninst.exe",
-        "$env:LOCALAPPDATA\ToDesk\uninst.exe"
-    )
-    $found = $false
-    foreach ($path in $todeskPaths) {
-        if (Test-Path $path) {
-            Write-Host "  - Found uninstaller: $path" -ForegroundColor Cyan
-            Start-Process -FilePath $path -ArgumentList "/S" -Wait -ErrorAction SilentlyContinue
-            Write-Host "  - ToDesk uninstalled" -ForegroundColor Green
-            $found = $true
-            break
-        }
-    }
-    if (-not $found) {
-        # Force remove via registry
-        $regPaths = @(
-            "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
-            "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
-        )
-        foreach ($regPath in $regPaths) {
-            $app = Get-ItemProperty $regPath -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "*ToDesk*" }
-            if ($app) {
-                Write-Host "  - Found via registry: $($app.DisplayName)" -ForegroundColor Cyan
-                if ($app.UninstallString) {
-                    $uninstCmd = $app.UninstallString -replace '"', ''
-                    Start-Process -FilePath $uninstCmd -ArgumentList "/S" -Wait -ErrorAction SilentlyContinue
-                    Write-Host "  - ToDesk uninstalled via registry entry" -ForegroundColor Green
-                    $found = $true
-                }
-            }
-        }
-    }
-    if (-not $found) {
-        Write-Host "  - ToDesk not found (already removed)" -ForegroundColor Gray
-    }
-}
-
-# Kill any remaining ToDesk processes
-Get-Process -Name "*ToDesk*" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-# Remove leftover folders
-Remove-Item -Path "$env:ProgramFiles\ToDesk" -Recurse -Force -ErrorAction SilentlyContinue
-Remove-Item -Path "${env:ProgramFiles(x86)}\ToDesk" -Recurse -Force -ErrorAction SilentlyContinue
-
-# ============================================
-# 8. DEEP STORAGE CLEANUP
+# 7. DEEP STORAGE CLEANUP
 # ============================================
 Write-Host "[8] Deep storage cleanup..." -ForegroundColor Yellow
 
@@ -279,6 +221,35 @@ Write-Host "  - Old restore points deleted" -ForegroundColor Green
 Write-Host "  - Deep cleaning WinSxS component store..." -ForegroundColor Cyan
 dism /online /cleanup-image /startcomponentcleanup /resetbase /quiet 2>$null
 Write-Host "  - WinSxS deep cleaned (frees 1-3 GB)" -ForegroundColor Green
+
+# ============================================
+# 8. REGISTER BOOT-TIME CLEANUP TASK
+#    Downloads Startup-Cleanup.ps1 and creates a
+#    scheduled task that runs it at EVERY boot.
+# ============================================
+Write-Host "[8] Setting up boot-time auto-cleanup..." -ForegroundColor Yellow
+
+$cleanupUrl = "https://raw.githubusercontent.com/lsxliu/github_vps/main/Startup-Cleanup.ps1"
+$cleanupPath = "C:\Windows\Startup-Cleanup.ps1"
+$taskName = "CloudPC-BootCleanup"
+
+try {
+    # Download the lightweight cleanup script
+    Invoke-WebRequest -Uri $cleanupUrl -OutFile $cleanupPath -UseBasicParsing -ErrorAction Stop
+    Write-Host "  - Startup-Cleanup.ps1 downloaded to $cleanupPath" -ForegroundColor Green
+
+    # Remove old task if exists, then create a new one (runs as SYSTEM at every boot)
+    Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+    $action   = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$cleanupPath`""
+    $trigger  = New-ScheduledTaskTrigger -AtStartup
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+    $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -RunLevel Highest
+    Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force -ErrorAction Stop | Out-Null
+    Write-Host "  - Scheduled task '$taskName' registered (runs at every boot)" -ForegroundColor Green
+} catch {
+    Write-Host "  - [WARN] Could not set up boot cleanup task: $($_.Exception.Message)" -ForegroundColor Yellow
+    Write-Host "    (Cleanup can still be run manually via Startup-Cleanup.ps1)" -ForegroundColor Gray
+}
 
 # ============================================
 # SUMMARY
