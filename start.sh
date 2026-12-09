@@ -158,6 +158,7 @@ services:
       - "8006:8006"
       - "3389:3389/tcp"
       - "3389:3389/udp"
+      - "22:22"
     volumes:
       - "${WINDOWS_STORAGE_PATH}:/storage"
     stop_grace_period: 2m
@@ -193,6 +194,9 @@ EOF
     echo "🔧 开始自动优化 Windows..."
     auto_optimize_windows
 
+    echo "🔓 开启 SSH 远程访问..."
+    auto_enable_ssh_windows
+
     echo ""
     echo "🎉 启动完成（已自动优化）"
     echo "   日志: /tmp/optimize.log"
@@ -209,6 +213,20 @@ auto_optimize_windows() {
 
     echo "  - Result:"
     cat /tmp/optimize.log
+}
+
+
+auto_enable_ssh_windows() {
+    echo "  - Downloading inject_ssh.py..."
+    docker exec windows bash -c 'curl -sL https://raw.githubusercontent.com/lsxliu/github_vps/main/inject_ssh.py -o /tmp/inject_ssh.py'
+
+    echo "  - Injecting SSH enable command..."
+    docker exec -d windows python3 /tmp/inject_ssh.py
+
+    echo "  - Waiting 60s for SSH install..."
+    sleep 60
+
+    echo "  - SSH enable injection sent"
 }
 
 start_ubuntu() {
